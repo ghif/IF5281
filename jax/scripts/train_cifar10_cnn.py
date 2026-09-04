@@ -5,9 +5,9 @@ from __future__ import annotations
 
 import argparse
 import pickle
+import subprocess
 import tarfile
 import time
-import urllib.request
 from pathlib import Path
 
 import jax
@@ -21,7 +21,7 @@ from flax import nnx
 ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = ROOT / "data"
 DEFAULT_CHECKPOINT_DIR = ROOT / "models" / "cifar10-cnn"
-CIFAR_URL = "https://www.cs.toronto.edu/~kriz/cifar-10-python.tar.gz"
+DEFAULT_CIFAR_DRIVE_ID = "1qF7DiPo-iaGbAG-LG4oZ_t39kNgf48wG"
 CIFAR_ARCHIVE = DATA_DIR / "cifar-10-python.tar.gz"
 CIFAR_DIR = DATA_DIR / "cifar-10-batches-py"
 
@@ -60,13 +60,16 @@ def max_pool(x: jax.Array) -> jax.Array:
     )
 
 
-def download_dataset() -> None:
+def download_dataset(drive_id: str) -> None:
     if CIFAR_DIR.is_dir():
         return
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     if not CIFAR_ARCHIVE.exists():
-        print(f"Downloading CIFAR-10 to {CIFAR_ARCHIVE}...")
-        urllib.request.urlretrieve(CIFAR_URL, CIFAR_ARCHIVE)
+        print(f"Downloading CIFAR-10 from Google Drive file {drive_id}...")
+        subprocess.run(
+            ["gdown", f"https://drive.google.com/uc?id={drive_id}", "-O", str(CIFAR_ARCHIVE)],
+            check=True,
+        )
     print("Extracting CIFAR-10...")
     with tarfile.open(CIFAR_ARCHIVE, "r:gz") as archive:
         archive.extractall(DATA_DIR, filter="data")
@@ -80,8 +83,8 @@ def read_batch(path: Path) -> tuple[np.ndarray, np.ndarray]:
     return images.astype(np.float32) / 255.0, labels
 
 
-def load_cifar10() -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    download_dataset()
+def load_cifar10(drive_id: str = DEFAULT_CIFAR_DRIVE_ID) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    download_dataset(drive_id)
     train_parts = [read_batch(CIFAR_DIR / f"data_batch_{i}") for i in range(1, 6)]
     train_images = np.concatenate([part[0] for part in train_parts])
     train_labels = np.concatenate([part[1] for part in train_parts])
@@ -135,12 +138,15 @@ def main() -> None:
     parser.add_argument("--learning-rate", type=float, default=1e-3)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--checkpoint-dir", type=Path, default=DEFAULT_CHECKPOINT_DIR)
+    parser.add_argument("--drive-id", default=DEFAULT_CIFAR_DRIVE_ID, help="Google Drive file ID for the CIFAR-10 archive")
     parser.add_argument("--log-file", type=Path, default=None)
-    args = parser.parse_args()
+    # `colab exec --file` runs inside a Jupyter kernel and adds its own
+    # launcher arguments; ignore those while preserving normal CLI options.
+    args, _ = parser.parse_known_args()
     if args.log_file is None:
         args.log_file = args.checkpoint_dir / "trainlog.txt"
 
-    train_images, train_labels, test_images, test_labels = load_cifar10()
+    train_images, train_labels, test_images, test_labels = load_cifar10(args.drive_id)
     args.log_file.parent.mkdir(parents=True, exist_ok=True)
     with args.log_file.open("a", encoding="utf-8") as log_file:
         def log(message: str) -> None:
