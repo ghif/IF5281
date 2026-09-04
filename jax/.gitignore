@@ -1,0 +1,14 @@
+# Local datasets downloaded by the training examples
+data/cifar-10-python.tar.gz
+data/cifar-10-batches-py/
+data/*-images-idx3-ubyte.gz
+data/*-labels-idx1-ubyte.gz
+
+# Generated model checkpoints and training logs
+models/
+trainlog*.txt
+
+# Local Python and macOS files
+__pycache__/
+*.py[cod]
+.DS_Store
